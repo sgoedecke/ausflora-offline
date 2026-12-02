@@ -1,0 +1,13 @@
+node_modules/
+.vscode/
+.DS_Store
+npm-debug.log*
+*.log
+
+# Local tooling
+.claude
+.cache/
+
+# Generated web assets
+web/public/data/
+web/public/service-worker.js.map

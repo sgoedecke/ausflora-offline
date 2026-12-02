@@ -1,0 +1,32 @@
+{
+  "name": "ausflora-offline",
+  "version": "1.0.0",
+  "description": "Offline PWA and open CC-BY data pipeline for Australian vascular flora dichotomous keys (Phase 1: National Core + Keys)",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "fetch:apc": "node scripts/fetch-apc.js",
+    "fetch:bioregions": "node scripts/fetch-bioregions.js",
+    "fetch:ala": "node scripts/fetch-ala-counts.js",
+    "fetch:keybase": "node scripts/fetch-keybase.js",
+    "build:web": "node scripts/build-web-data.js",
+    "test": "node --test test/*.test.mjs",
+    "test:e2e": "node test/offline-browser.e2e.mjs"
+  },
+  "keywords": [
+    "ausflora",
+    "australia",
+    "botanical",
+    "keys",
+    "keybase",
+    "apc",
+    "ibra7",
+    "taxonomy",
+    "flora",
+    "pwa",
+    "offline"
+  ],
+  "author": "",
+  "license": "MIT"
+}

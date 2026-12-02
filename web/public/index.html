@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#2563eb" />
+    <title>AusFlora Offline Keys</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header>
+      <div class="header-inner">
+        <div class="header-top">
+          <div class="header-brand">
+            <div class="history-nav" role="group" aria-label="History navigation">
+              <button id="history-back-btn" type="button" class="history-nav-btn" aria-label="Back" title="Back" disabled>
+                <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
+                  <path d="M12.5 4.5 7 10l5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
+              <button id="history-forward-btn" type="button" class="history-nav-btn" aria-label="Forward" title="Forward" disabled>
+                <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
+                  <path d="M7.5 4.5 13 10l-5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
+            </div>
+            <h1><a href="#/" id="brand-home-link" class="brand-link">AusFlora Offline</a></h1>
+          </div>
+          <div class="header-meta">
+            <a id="location-link" href="#/location" class="header-pill location-trigger" aria-label="Set my location">
+              <svg class="header-pill-icon location-trigger-icon" viewBox="0 0 20 20" width="14" height="14" aria-hidden="true">
+                <path d="M10 2a5.5 5.5 0 0 0-5.5 5.5c0 4.05 5.5 10.5 5.5 10.5s5.5-6.45 5.5-10.5A5.5 5.5 0 0 0 10 2Zm0 7.5a2 2 0 1 1 0-4 2 2 0 0 1 0 4Z" fill="currentColor" />
+              </svg>
+              <span id="location-link-label" class="location-trigger-label">Set location</span>
+            </a>
+            <button id="install-app-btn" type="button" class="header-pill install-app-btn" hidden>
+              <svg class="header-pill-icon" viewBox="0 0 20 20" width="14" height="14" aria-hidden="true">
+                <path d="M10 3v9.25m0 0-3.25-3.25M10 12.25l3.25-3.25M4 15.5h12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <span>Install app</span>
+            </button>
+          </div>
+        </div>
+        <p class="header-subtitle">Offline dichotomous keys &amp; taxonomy of Australian vascular plants (<a target="_blank" rel="noopener" href="https://keybase.rbg.vic.gov.au/">KeyBase</a>, <a target="_blank" rel="noopener" href="https://biodiversity.org.au/nsl/services/apc">APC</a>, <a target="_blank" rel="noopener" href="https://www.ala.org.au/">ALA</a>)</p>
+      </div>
+    </header>
+
+    <section class="search-band" aria-label="Search">
+      <div class="search-band-inner">
+        <div class="search-shell" id="unified-search-shell">
+          <div class="search-bar-row">
+            <div class="search-input-wrap">
+              <svg class="search-icon" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+                <circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8" />
+                <line x1="12.7" y1="12.7" x2="17" y2="17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+              </svg>
+              <input
+                id="unified-search"
+                type="search"
+                placeholder="Search Australian flora"
+                autocomplete="off"
+                spellcheck="false"
+                aria-label="Search species, common names, keys, or glossary"
+                aria-controls="unified-search-results"
+                aria-expanded="false"
+              />
+              <button id="unified-search-clear" type="button" class="search-clear" aria-label="Clear search" hidden>×</button>
+            </div>
+            <button id="unified-search-cancel" type="button" class="search-cancel" hidden>Cancel</button>
+          </div>
+          <p class="search-hint">Species, common names, keys, or glossary — e.g. <em>Acacia</em>, wattle, phyllode</p>
+        </div>
+      </div>
+    </section>
+
+    <div id="location-banner-slot" class="location-banner-slot">
+      <div id="location-banner" class="location-banner" role="region" aria-label="Active location filter" hidden>
+        <div class="location-banner-info">
+          <svg class="location-banner-icon" viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
+            <path d="M10 2a5.5 5.5 0 0 0-5.5 5.5c0 4.05 5.5 10.5 5.5 10.5s5.5-6.45 5.5-10.5A5.5 5.5 0 0 0 10 2Zm0 7.5a2 2 0 1 1 0-4 2 2 0 0 1 0 4Z" fill="currentColor" />
+          </svg>
+          <span>Filtering to <strong id="location-banner-name"></strong></span>
+        </div>
+        <div class="location-banner-actions">
+          <a href="#/location" class="location-banner-change">Change</a>
+          <button type="button" id="location-banner-clear" class="secondary location-banner-clear" data-clear-location="true">Clear</button>
+        </div>
+      </div>
+    </div>
+
+    <main>
+      <div id="unified-search-results" class="search-results" role="region" aria-label="Search results" hidden></div>
+
+      <section id="view-home" class="view visible">
+        <div id="home-content" class="home-stack">
+          <a href="#/key/9837" id="home-start-key-btn" class="home-action-btn home-action-btn--primary home-start-key-btn">
+            <span class="home-action-main">
+              <strong id="home-start-key-title">Start identification key</strong>
+              <span id="home-start-key-subtitle" class="home-action-subtitle">Flora of Australia: vascular plants</span>
+            </span>
+            <span class="home-action-meta">
+              <svg class="home-action-chevron" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+                <path d="M7.5 4.5 13 10l-5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </span>
+          </a>
+
+          <a href="#/keys" id="home-search-keys-btn" class="home-action-btn home-action-btn--primary home-dich-btn">
+            <span class="home-action-main">
+              <strong>Search dichotomous keys</strong>
+            </span>
+            <span class="home-action-meta">
+              <span id="home-dich-count" class="home-action-count" hidden></span>
+              <svg class="home-action-chevron" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+                <path d="M7.5 4.5 13 10l-5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </span>
+          </a>
+
+          <a href="#/species" id="home-search-species-btn" class="home-action-btn home-action-btn--primary home-species-btn">
+            <span class="home-action-main">
+              <strong>Search species</strong>
+            </span>
+            <span class="home-action-meta">
+              <span id="home-species-count" class="home-action-count" hidden></span>
+              <svg class="home-action-chevron" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+                <path d="M7.5 4.5 13 10l-5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </span>
+          </a>
+        </div>
+      </section>
+
+      <section id="view-dichotomous" class="view">
+        <div class="panel">
+          <div class="view-nav-bar">
+            <a href="#/" class="back-home" data-clear-search="true">← Home</a>
+            <span class="view-badge view-badge--dich">Dichotomous key</span>
+          </div>
+          <div id="dichotomous-header" class="panel-info dich-header"></div>
+          <div class="dich-toolbar">
+            <div class="control-actions">
+              <button id="dichotomous-back" type="button" class="secondary">Back</button>
+              <button id="dichotomous-restart" type="button" class="secondary">Restart</button>
+            </div>
+            <div class="segmented" role="group" aria-label="Key layout">
+              <button type="button" class="secondary" data-dich-mode="interactive" aria-pressed="true">Step by step</button>
+              <button type="button" class="secondary" data-dich-mode="bracketed" aria-pressed="false">Bracketed</button>
+            </div>
+          </div>
+          <div id="dichotomous-options" class="card-list"></div>
+          <ol id="dichotomous-bracketed" class="bracketed" hidden></ol>
+          <div id="dichotomous-result" class="result"></div>
+        </div>
+      </section>
+
+      <section id="view-species" class="view">
+        <div class="panel">
+          <div class="view-nav-bar">
+            <a href="#/" class="back-home" data-clear-search="true">← Home</a>
+            <span id="species-rank-badge" class="view-badge view-badge--taxon">Taxon</span>
+          </div>
+          <article id="species-detail" class="taxon-detail"></article>
+        </div>
+      </section>
+
+      <section id="view-glossary" class="view">
+        <div class="panel">
+          <div class="view-nav-bar">
+            <a href="#/" class="back-home" data-clear-search="true">← Home</a>
+            <span class="view-badge view-badge--glossary">Glossary</span>
+          </div>
+          <article id="glossary-detail" class="glossary-detail"></article>
+        </div>
+      </section>
+
+      <section id="view-location" class="view">
+        <div class="panel">
+          <div class="view-nav-bar">
+            <a href="#/" class="back-home" data-clear-search="true">← Home</a>
+            <span class="view-badge view-badge--location">Location</span>
+          </div>
+          <h2>Set my location</h2>
+          <p class="muted location-intro">
+            Choose where you are in Australia to filter search results and keys by IBRA7 bioregion.
+          </p>
+
+          <div class="location-status-box">
+            <div class="location-status-text">
+              <p id="location-current-summary" class="location-current-summary">No location set.</p>
+            </div>
+            <div class="location-status-actions">
+              <button id="location-gps-btn" type="button">Use my device GPS</button>
+              <button id="location-clear-btn" type="button" class="danger-subtle" hidden>Clear location</button>
+            </div>
+            <p id="location-feedback" class="location-feedback muted" role="status" aria-live="polite" hidden></p>
+          </div>
+
+          <div class="location-manual-section">
+            <p class="location-map-hint">Tap on the map of Australia to drop a pin and adjust the radius to cover an area:</p>
+            <div id="location-map-host" class="location-map-host"></div>
+            <div id="location-radius-control" class="location-radius-control">
+              <label for="location-radius-slider" class="field-label">Radius</label>
+              <input
+                id="location-radius-slider"
+                class="location-radius-slider"
+                type="range"
+                min="0"
+                max="500"
+                step="10"
+                value="0"
+                aria-label="Area radius"
+              />
+            </div>
+            <p id="location-covered-regions" class="location-covered-regions muted" hidden></p>
+            <label class="control-field select-field location-region-field">
+              <span class="field-label">Or choose an IBRA7 bioregion</span>
+              <span class="select-wrap">
+                <select id="location-region-select" disabled>
+                  <option value="">Loading bioregions…</option>
+                </select>
+              </span>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-about" class="view">
+        <div class="panel">
+          <div class="view-nav-bar">
+            <a href="#/" class="back-home" data-clear-search="true">← Home</a>
+            <span class="view-badge">Settings</span>
+          </div>
+          <h2>Settings &amp; offline storage</h2>
+          <p>
+            This static web app bundles Australian vascular plant dichotomous keys, taxonomy, and IBRA7 bioregion distributions for offline use.
+          </p>
+          <div class="photos-storage-box">
+            <p id="offline-core-status" class="muted"></p>
+            <div id="offline-controls" class="photos-controls"></div>
+          </div>
+          <h3>Data sources &amp; attribution</h3>
+          <ul>
+            <li><strong>Dichotomous keys:</strong> <a href="https://keybase.rbg.vic.gov.au/" target="_blank" rel="noopener">KeyBase</a> (Royal Botanic Gardens Victoria &amp; contributing Australian herbaria), licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.</li>
+            <li><strong>Taxonomy, common names &amp; state distributions:</strong> <a href="https://biodiversity.org.au/nsl/services/apc" target="_blank" rel="noopener">Australian Plant Census (APC) / National Species List (NSL)</a>, licensed under <a href="https://creativecommons.org/licenses/by/3.0/au/" target="_blank" rel="noopener">CC BY 3.0</a>.</li>
+            <li><strong>IBRA7 bioregion polygons &amp; occurrence counts:</strong> <a href="https://www.ala.org.au/" target="_blank" rel="noopener">Atlas of Living Australia (ALA)</a> &amp; IBRA7, licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.</li>
+            <li><strong>Botanical glossary:</strong> <a href="https://vicflora.rbg.vic.gov.au/flora/glossary" target="_blank" rel="noopener">VicFlora / Flora of Australia glossary</a>, licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.</li>
+          </ul>
+          <p>
+            On iOS, tap the share button and choose “Add to Home Screen” to keep it available offline.
+            On Android, tap the ⋮ menu and choose “Install app” (or “Add to Home screen”).
+          </p>
+          <p>
+            Bug reports and feedback are welcome on
+            <a href="https://github.com/sgoedecke/ausflora-offline/issues" target="_blank" rel="noopener">GitHub</a>
+            or via <a href="mailto:seangoedecke@gmail.com">seangoedecke@gmail.com</a>.
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <aside id="gloss-popover" class="gloss-popover" role="dialog" aria-label="Glossary definition" hidden></aside>
+
+    <footer>
+      <section id="status" aria-live="polite"></section>
+      <div class="footer-row">
+        <a id="about-link" href="#/about">Settings &amp; Offline Storage</a>
+        <span id="app-version" class="app-version" aria-label="App version"></span>
+      </div>
+    </footer>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
