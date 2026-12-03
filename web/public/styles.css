@@ -1651,6 +1651,10 @@ body.lightbox-open {
   content: 'Description';
 }
 
+.taxon-description .diagnostic-features::before {
+  content: 'Diagnostic features';
+}
+
 .taxon-description .distribution-habitat::before {
   content: 'Distribution & habitat';
 }
@@ -1661,6 +1665,12 @@ body.lightbox-open {
 
 .taxon-description .notes::before {
   content: 'Notes';
+}
+
+.taxon-description .description-source {
+  margin-top: 0.75rem;
+  font-size: 0.8rem;
+  color: var(--muted);
 }
 
 .taxon-description .species-notes::before {

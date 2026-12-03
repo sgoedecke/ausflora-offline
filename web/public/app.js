@@ -4,6 +4,7 @@ import {
   findInfraspecificTaxa,
   formatEstablishmentNote,
   formatStateDistribution,
+  getProseShardId,
   loadSpeciesIndex,
   resolveTaxonClassification,
   STATE_CODES,
@@ -377,6 +378,35 @@ function ensureDescriptionsLoaded({ retryIfInFlight = false } = {}) {
   return descriptionsLoader.run({ retryIfInFlight }).catch(error => {
     console.warn('Could not load descriptions:', error);
   });
+}
+
+const proseShards = new Map();
+const proseShardLoaders = new Map();
+
+async function loadTaxonProse(taxonId) {
+  if (!taxonId) return null;
+  const shardId = getProseShardId(taxonId);
+  if (proseShards.has(shardId)) {
+    return proseShards.get(shardId)?.[taxonId] || null;
+  }
+  let loader = proseShardLoaders.get(shardId);
+  if (!loader) {
+    loader = createRetryableLoader(async () => {
+      const data = await dataStore.readJson(`prose-${shardId}`);
+      proseShards.set(shardId, data || {});
+    });
+    proseShardLoaders.set(shardId, loader);
+  }
+  try {
+    await loader.run();
+    return proseShards.get(shardId)?.[taxonId] || null;
+  } catch (error) {
+    // Gracefully handle builds without prose shards or transient offline errors.
+    if (!/Unknown data bundle/i.test(String(error?.message || ''))) {
+      console.warn(`Could not load prose shard ${shardId}:`, error);
+    }
+    return null;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1796,11 +1826,15 @@ async function fillDescription(container, taxonId, { showClassification = false 
   const token = String(++descriptionRenderSeq);
   container.dataset.renderToken = token;
 
-  await ensureDescriptionsLoaded();
+  const [, proseHtml] = await Promise.all([
+    ensureDescriptionsLoaded(),
+    loadTaxonProse(taxonId)
+  ]);
   if (!container.isConnected || container.dataset.renderToken !== token) return;
 
   const entry = taxonIndex.get(taxonId);
   const taxon = descriptions[taxonId];
+  const html = proseHtml || taxon?.html || null;
   const classificationItems = showClassification
     ? resolveTaxonClassification(taxon, classifications)
     : [];
@@ -1817,12 +1851,12 @@ async function fillDescription(container, taxonId, { showClassification = false 
   if (vernaculars.length) {
     parts.push(`<p class="vernacular">${escapeHtml(vernaculars.join(' · '))}</p>`);
   }
-  if (taxon?.html) {
-    parts.push(taxon.html);
+  if (html) {
+    parts.push(html);
   }
   container.innerHTML = parts.join('');
 
-  if (taxon?.html) {
+  if (html) {
     for (const link of container.querySelectorAll('a[data-taxon]')) {
       if (!taxonIndex.has(link.dataset.taxon)) {
         link.removeAttribute('data-taxon');

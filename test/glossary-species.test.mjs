@@ -8,7 +8,9 @@ import {
   findInfraspecificTaxa,
   formatEstablishmentNote,
   formatStateDistribution,
+  getProseShardId,
   loadSpeciesIndex,
+  PROSE_SHARD_COUNT,
   resolveTaxonClassification,
   searchTaxa,
   taxonUrlFromId
@@ -291,6 +293,36 @@ test('compiled JSON bundles are minified, have no multi-keys or photos, and stri
     fs.readFileSync(new URL('../web/public/data/descriptions.json', import.meta.url), 'utf8')
   );
   assert.ok(Array.isArray(descData.classifications) && descData.classifications.length > 100);
+});
+
+test('getProseShardId deterministically maps taxon IDs into valid two-digit shard IDs and manifest registers shards', () => {
+  const seen = new Set();
+  for (let i = 0; i < 500; i += 1) {
+    const id = `5120${String(i).padStart(4, '0')}`;
+    const shard = getProseShardId(id);
+    assert.match(shard, /^\d{2}$/);
+    const num = Number(shard);
+    assert.ok(num >= 0 && num < PROSE_SHARD_COUNT);
+    assert.equal(getProseShardId(id), shard);
+    seen.add(shard);
+  }
+  assert.equal(seen.size, PROSE_SHARD_COUNT, '500 IDs should distribute across all prose shards');
+
+  const manifest = JSON.parse(
+    fs.readFileSync(new URL('../web/public/data/manifest.json', import.meta.url), 'utf8')
+  );
+  const proseEntries = manifest.data.filter(entry => entry.id.startsWith('prose-'));
+  if (proseEntries.length > 0) {
+    assert.equal(proseEntries.length, PROSE_SHARD_COUNT);
+    const sampleShard = JSON.parse(
+      fs.readFileSync(new URL(`../web/public/${proseEntries[0].path.replace(/^\.\//, '')}`, import.meta.url), 'utf8')
+    );
+    const firstTaxonId = Object.keys(sampleShard)[0];
+    if (firstTaxonId) {
+      assert.equal(getProseShardId(firstTaxonId), proseEntries[0].id.replace(/^prose-/, ''));
+      assert.ok(sampleShard[firstTaxonId].includes('Flora of Australia'));
+    }
+  }
 });
 
 test('stripInaccessibleFigureRefs removes printed figure refs from glossary without mangling citations', () => {

@@ -10,6 +10,7 @@
     "fetch:bioregions": "node scripts/fetch-bioregions.js",
     "fetch:ala": "node scripts/fetch-ala-counts.js",
     "fetch:keybase": "node scripts/fetch-keybase.js",
+    "fetch:foa": "node scripts/fetch-foa-descriptions.js",
     "build:web": "node scripts/build-web-data.js",
     "test": "node --test test/*.test.mjs",
     "test:e2e": "node test/offline-browser.e2e.mjs"

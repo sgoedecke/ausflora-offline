@@ -704,6 +704,62 @@ function buildSpeciesIndexAndDescriptions(
   return { speciesIndex: compactIndex, descriptions: slimDescriptions, classifications, bioregionCodes };
 }
 
+function escapeHtmlText(text) {
+  return String(text || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function ensureParagraphHtml(html) {
+  if (!html) return '';
+  const cleaned = stripInaccessibleFigureRefs(String(html)).trim();
+  if (!cleaned) return '';
+  if (/^<(?:p|ul|ol|div|blockquote)\b/i.test(cleaned)) return cleaned;
+  return `<p>${cleaned}</p>`;
+}
+
+function formatFoaDescriptionHtml(foa) {
+  if (!foa || typeof foa !== 'object') return null;
+  const sections = [];
+
+  const desc = ensureParagraphHtml(foa.description);
+  if (desc) {
+    sections.push(`<div class="description">${desc}</div>`);
+  }
+
+  const diag = ensureParagraphHtml(foa.diagnostic);
+  if (diag) {
+    sections.push(`<div class="diagnostic-features">${diag}</div>`);
+  }
+
+  const distParts = [];
+  const dist = ensureParagraphHtml(foa.distribution);
+  if (dist) distParts.push(dist);
+  const habitat = ensureParagraphHtml(foa.habitat);
+  if (habitat) distParts.push(habitat);
+  const phenology = stripInaccessibleFigureRefs(foa.phenology || '').trim();
+  if (phenology) {
+    const inner = phenology.replace(/^<p>/i, '').replace(/<\/p>$/i, '').trim();
+    if (inner) distParts.push(`<p><strong>Phenology:</strong> ${inner}</p>`);
+  }
+  if (distParts.length) {
+    sections.push(`<div class="distribution-habitat">${distParts.join('')}</div>`);
+  }
+
+  const notes = ensureParagraphHtml(foa.notes);
+  if (notes) {
+    sections.push(`<div class="notes">${notes}</div>`);
+  }
+
+  if (!sections.length) return null;
+
+  const sourceSuffix = foa.source ? ` — ${escapeHtmlText(foa.source)}` : '';
+  sections.push(`<p class="description-source">Source: Flora of Australia (CC BY 4.0)${sourceSuffix}</p>`);
+  return sections.join('');
+}
+
 async function hashFile(filePath) {
   const bytes = await fs.readFile(filePath);
   const sha256 = crypto.createHash('sha256').update(bytes).digest('hex');
@@ -748,6 +804,28 @@ async function buildManifest(webPublicDir) {
       bytes
     });
     dataHasher.update(`${relPath}:${sha256}\n`);
+  }
+
+  const proseDir = path.join(webPublicDir, 'data', 'prose');
+  if (await fileExists(proseDir)) {
+    const shardFiles = (await fs.readdir(proseDir))
+      .filter(name => /^\d+\.json$/.test(name))
+      .sort();
+    for (const fileName of shardFiles) {
+      const shardId = fileName.replace(/\.json$/, '');
+      const relPath = `data/prose/${fileName}`;
+      const absPath = path.join(webPublicDir, relPath);
+      const { sha256, hash, bytes } = await hashFile(absPath);
+      dataEntries.push({
+        id: `prose-${shardId}`,
+        path: `./${relPath}`,
+        url: `./${relPath}?v=${hash}`,
+        hash,
+        sha256,
+        bytes
+      });
+      dataHasher.update(`${relPath}:${sha256}\n`);
+    }
   }
 
   const dataHash = dataHasher.digest('hex').slice(0, 12);
@@ -919,6 +997,41 @@ async function main() {
     ...(classifications.length ? { classifications } : {}),
     taxa: descriptions
   });
+
+  // 3b. Build sharded Flora of Australia prose bundles (data/prose/00.json..31.json).
+  const { getProseShardId, PROSE_SHARD_COUNT } = await import(
+    pathToFileURL(path.join(root, 'web', 'public', 'modules', 'species.js')).href
+  );
+  const foaPath = path.join(dataDir, 'foa-descriptions.json');
+  const proseDir = path.join(webDataDir, 'prose');
+  let proseCount = 0;
+  if (await fileExists(foaPath)) {
+    const foaData = await loadJSON(foaPath);
+    const foaTaxa = foaData?.taxa || {};
+    const shards = new Map();
+    for (let i = 0; i < PROSE_SHARD_COUNT; i += 1) {
+      shards.set(String(i).padStart(2, '0'), {});
+    }
+    for (const [taxonId, foa] of Object.entries(foaTaxa)) {
+      if (!descriptions[taxonId]) continue;
+      const html = formatFoaDescriptionHtml(foa);
+      if (!html) continue;
+      const shardId = getProseShardId(taxonId, PROSE_SHARD_COUNT);
+      shards.get(shardId)[taxonId] = html;
+      proseCount += 1;
+    }
+    if (proseCount > 0) {
+      await fs.mkdir(proseDir, { recursive: true });
+      for (const [shardId, shardData] of shards.entries()) {
+        await writeJSON(path.join(proseDir, `${shardId}.json`), shardData);
+      }
+    } else if (await fileExists(proseDir)) {
+      await fs.rm(proseDir, { recursive: true, force: true });
+    }
+  } else if (await fileExists(proseDir)) {
+    await fs.rm(proseDir, { recursive: true, force: true });
+  }
+  console.log(`Built ${proseCount} Flora of Australia prose descriptions across ${proseCount > 0 ? PROSE_SHARD_COUNT : 0} shards.`);
 
   // 4. Compute recursive multi-word IBRA7 bitset + terminal taxon counts per dichotomous key.
   const keyStateMaskCache = new Map();

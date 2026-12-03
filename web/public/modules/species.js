@@ -247,6 +247,19 @@ function normalizeSearchText(text) {
     .trim();
 }
 
+export const PROSE_SHARD_COUNT = 32;
+
+export function getProseShardId(taxonId, shardCount = PROSE_SHARD_COUNT) {
+  const str = String(taxonId || '');
+  let hash = 2166136261;
+  for (let i = 0; i < str.length; i += 1) {
+    hash ^= str.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const idx = (hash >>> 0) % shardCount;
+  return String(idx).padStart(2, '0');
+}
+
 export function searchTaxa(index, query, limit = 30) {
   const q = query.trim().toLowerCase().replace(/\b(?:ssp\.|ssp\b|subspecies\b)/g, 'subsp.');
   const qNorm = normalizeSearchText(q);
