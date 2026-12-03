@@ -453,3 +453,28 @@ test('manifest precaches search-index.json and router/search modules', async () 
   assert.ok(manifest.shell.includes('./modules/router.js'), 'manifest.shell must include router.js');
   assert.ok(manifest.shell.includes('./modules/search.js'), 'manifest.shell must include search.js');
 });
+
+test('jurisdiction root keys are authoritative and no searchable key has empty leads or all-zero bioregion mask', async () => {
+  const [dichBundle, searchIndex] = await Promise.all([
+    fs.readFile(new URL('../web/public/data/dichotomous-keys.json', import.meta.url), 'utf8').then(JSON.parse),
+    fs.readFile(new URL('../web/public/data/search-index.json', import.meta.url), 'utf8').then(JSON.parse)
+  ]);
+
+  const byCode = new Map(dichBundle.jurisdictions.map(j => [j.code, j.rootKeyId]));
+  assert.equal(byCode.get('AU'), '9837');
+  assert.equal(byCode.get('VIC'), '1903');
+  assert.equal(byCode.get('NSW'), '5761');
+  assert.equal(byCode.get('SA'), '6308');
+  assert.equal(byCode.get('TAS'), '8500');
+  assert.equal(byCode.get('WA'), null);
+  assert.equal(byCode.get('QLD'), null);
+  assert.equal(byCode.get('NT'), null);
+  assert.equal(byCode.get('ACT'), null);
+
+  const emptyLeadKeys = Object.entries(dichBundle.keys).filter(([, k]) => !k.leads || k.leads.length === 0);
+  assert.equal(emptyLeadKeys.length, 0, 'No compiled key should have 0 leads');
+
+  const zeroMaskKeys = searchIndex.dichotomousKeys.filter(k => !k.br || k.br.every(w => w === 0));
+  assert.equal(zeroMaskKeys.length, 0, 'Every searchable key should have a non-empty IBRA7 bioregion mask');
+});
+

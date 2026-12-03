@@ -610,20 +610,24 @@ function renderHomeQuickStart() {
   const allowedJurs = ctx ? getAllowedKeyJurisdictions(ctx.codes) : null;
   const jurMeta = getActiveJurisdictionMeta(ctx);
 
-  if (homeElements.startKeyBtn && jurMeta?.rootKeyId) {
+  const startKeyId = jurMeta?.rootKeyId || '9837';
+  const usingStateRoot = Boolean(activeJur !== 'AU' && jurMeta?.rootKeyId);
+
+  if (homeElements.startKeyBtn) {
     homeElements.startKeyBtn.setAttribute(
       'href',
-      formatRoute({ view: 'key', keyId: String(jurMeta.rootKeyId) })
+      formatRoute({ view: 'key', keyId: String(startKeyId) })
     );
   }
   if (homeElements.startKeyTitle) {
-    homeElements.startKeyTitle.textContent =
-      activeJur === 'AU'
-        ? 'Start identification key'
-        : `Start ${jurMeta.name} key`;
+    homeElements.startKeyTitle.textContent = usingStateRoot
+      ? `Start ${jurMeta.name} key`
+      : 'Start identification key';
   }
   if (homeElements.startKeySubtitle) {
-    homeElements.startKeySubtitle.textContent = jurMeta.fullName || 'Flora of Australia';
+    homeElements.startKeySubtitle.textContent = usingStateRoot
+      ? (jurMeta.fullName || 'Flora of Australia')
+      : 'Flora of Australia: vascular plants';
   }
 
   if (homeElements.dichCount) {

@@ -110,22 +110,38 @@ async function loadExistingProjectsIndex() {
 }
 
 // Identify the primary root key for a project:
-// prefer top-level keys (parent_id == null) that link to the most child keys or have the most items.
+// prefer top-level keys (parent_id == null) that reach the largest transitive subtree of child keys.
 function detectRootKeyId(keyMetaList) {
   if (!Array.isArray(keyMetaList) || !keyMetaList.length) return null;
-  const childCount = new Map();
+  const childrenByParent = new Map();
   for (const k of keyMetaList) {
     if (k.parent_id) {
       const pid = String(k.parent_id);
-      childCount.set(pid, (childCount.get(pid) || 0) + 1);
+      if (!childrenByParent.has(pid)) childrenByParent.set(pid, []);
+      childrenByParent.get(pid).push(String(k.id));
     }
   }
-  const roots = keyMetaList.filter(k => !k.parent_id);
-  const candidates = roots.length ? roots : keyMetaList;
+  const subtreeCache = new Map();
+  function subtreeSize(id, visiting = new Set()) {
+    if (subtreeCache.has(id)) return subtreeCache.get(id);
+    if (visiting.has(id)) return 0;
+    visiting.add(id);
+    let total = 0;
+    for (const cid of childrenByParent.get(id) || []) {
+      total += 1 + subtreeSize(cid, visiting);
+    }
+    visiting.delete(id);
+    if (visiting.size === 0) subtreeCache.set(id, total);
+    return total;
+  }
+  const nonEmpty = keyMetaList.filter(k => (Number(k.items_count) || 0) > 0);
+  const pool = nonEmpty.length ? nonEmpty : keyMetaList;
+  const roots = pool.filter(k => !k.parent_id);
+  const candidates = roots.length ? roots : pool;
   candidates.sort((a, b) => {
-    const ca = childCount.get(String(a.id)) || 0;
-    const cb = childCount.get(String(b.id)) || 0;
-    if (cb !== ca) return cb - ca;
+    const sa = subtreeSize(String(a.id));
+    const sb = subtreeSize(String(b.id));
+    if (sb !== sa) return sb - sa;
     const ia = Number(a.items_count) || 0;
     const ib = Number(b.items_count) || 0;
     if (ib !== ia) return ib - ia;

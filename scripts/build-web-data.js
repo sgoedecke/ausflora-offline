@@ -780,11 +780,11 @@ async function main() {
   const bioregionsData = (await fileExists(bioregionsPath))
     ? await loadJSON(bioregionsPath)
     : { regions: [] };
+  const { pathToFileURL } = require('url');
+  const { computeBioregionNeighbors, IBRA7_STATES } = await import(
+    pathToFileURL(path.join(root, 'web', 'public', 'modules', 'bioregions.js')).href
+  );
   if (Array.isArray(bioregionsData.regions) && bioregionsData.regions.length) {
-    const { pathToFileURL } = require('url');
-    const { computeBioregionNeighbors } = await import(
-      pathToFileURL(path.join(root, 'web', 'public', 'modules', 'bioregions.js')).href
-    );
     const neighborGraph = computeBioregionNeighbors(bioregionsData.regions);
     bioregionsData.regions = bioregionsData.regions.map(region => ({
       ...region,
@@ -794,6 +794,22 @@ async function main() {
   const bioregionCodes = (bioregionsData.regions || []).map(r => r.code).filter(Boolean);
   const wordCount = wordCountForRegions(bioregionCodes.length);
   await writeJSON(path.join(webDataDir, 'bioregions.json'), bioregionsData);
+
+  // Build state -> IBRA7 bitset lookup for fallback when a key has no ALA-backed taxa.
+  const stateToBioregionMask = new Map();
+  const allBioregionsMask = createBitset(wordCount);
+  for (let idx = 0; idx < bioregionCodes.length; idx += 1) {
+    const code = bioregionCodes[idx];
+    setBit(allBioregionsMask, idx);
+    for (const st of IBRA7_STATES[code] || []) {
+      let m = stateToBioregionMask.get(st);
+      if (!m) {
+        m = createBitset(wordCount);
+        stateToBioregionMask.set(st, m);
+      }
+      setBit(m, idx);
+    }
+  }
 
   // 2. Load KeyBase project index and compile all fetched dichotomous keys.
   const projectsPath = path.join(keybaseDir, 'projects.json');
@@ -826,6 +842,8 @@ async function main() {
       const jur = keyIdToJur.get(id) || (pid && projectMetaById.get(pid)?.code) || 'AU';
       editedById.set(id, lastEdited(normalized));
       const compiled = compileDichotomousKey(id, normalized, resolver, jur);
+      // Skip empty stub keys with no leads (e.g. unpublished/placeholder KeyBase entries).
+      if (!compiled.leads.length) continue;
       dichotomous[id] = compiled;
 
       for (const item of compiled.items) {
@@ -839,13 +857,34 @@ async function main() {
 
   const searchableKeys = buildSearchableKeys(dichotomous, editedById);
 
+  // Authoritative top-level flora root keys per jurisdiction.
+  // Projects without a top-level flora key (WA, QLD, NT, ACT) are explicitly null
+  // so the UI falls back to Flora of Australia (9837) instead of an arbitrary family/genus.
+  const JURISDICTION_ROOT_KEYS = {
+    AU: '9837',
+    VIC: '1903',
+    NSW: '5761',
+    SA: '6308',
+    TAS: '8500',
+    WA: null,
+    QLD: null,
+    NT: null,
+    ACT: null
+  };
+
   // Build ordered jurisdictions summary.
   const jurisdictions = [];
   for (const code of JURISDICTION_ORDER) {
     const meta = [...projectMetaById.values()].find(p => p.code === code);
     if (!meta) continue;
     const jurKeys = searchableKeys.filter(k => k.jur === code);
-    const rootKeyId = meta.rootKeyId && dichotomous[meta.rootKeyId] ? String(meta.rootKeyId) : (jurKeys[0]?.id || null);
+    let rootKeyId = null;
+    if (Object.prototype.hasOwnProperty.call(JURISDICTION_ROOT_KEYS, code)) {
+      const pinned = JURISDICTION_ROOT_KEYS[code];
+      rootKeyId = pinned && dichotomous[pinned] ? pinned : null;
+    } else if (meta.rootKeyId && dichotomous[meta.rootKeyId]) {
+      rootKeyId = String(meta.rootKeyId);
+    }
     jurisdictions.push({
       code: meta.code,
       name: meta.name,
@@ -882,6 +921,30 @@ async function main() {
   });
 
   // 4. Compute recursive multi-word IBRA7 bitset + terminal taxon counts per dichotomous key.
+  const keyStateMaskCache = new Map();
+  function computeDichotomousKeyStateMask(keyId, visiting = new Set()) {
+    const id = String(keyId);
+    if (keyStateMaskCache.has(id)) return keyStateMaskCache.get(id);
+    if (visiting.has(id)) return 0;
+    const key = dichotomous[id];
+    if (!key) return 0;
+    visiting.add(id);
+    let stMask = 0;
+    for (const item of key.items || []) {
+      if (item.toKey && dichotomous[String(item.toKey)]) {
+        stMask |= computeDichotomousKeyStateMask(item.toKey, visiting);
+      }
+      if (item.taxonId && speciesIndex[item.taxonId]?.st) {
+        stMask |= speciesIndex[item.taxonId].st;
+      }
+    }
+    visiting.delete(id);
+    if (visiting.size === 0) {
+      keyStateMaskCache.set(id, stMask);
+    }
+    return stMask;
+  }
+
   const keyMaskCache = new Map();
   function computeDichotomousKeyMask(keyId, visiting = new Set()) {
     const id = String(keyId);
@@ -900,6 +963,26 @@ async function main() {
       }
     }
     visiting.delete(id);
+    // Fallback when no resolved taxa have ALA bioregion counts:
+    // 1. Use IBRA7 bioregions of the resolved taxa's APC state distribution.
+    // 2. Otherwise fall back to the key's own jurisdiction (or all of Australia for AU).
+    if (visiting.size === 0 && isBitsetEmpty(mask)) {
+      const stMask = computeDichotomousKeyStateMask(id);
+      if (stMask) {
+        for (let i = 0; i < STATE_CODES.length; i += 1) {
+          if (stMask & (1 << i)) {
+            const stBr = stateToBioregionMask.get(STATE_CODES[i]);
+            if (stBr) orBitset(mask, stBr);
+          }
+        }
+      }
+      if (isBitsetEmpty(mask)) {
+        const jurBr = key.jur && key.jur !== 'AU'
+          ? stateToBioregionMask.get(key.jur)
+          : allBioregionsMask;
+        if (jurBr) orBitset(mask, jurBr);
+      }
+    }
     if (visiting.size === 0) {
       keyMaskCache.set(id, mask);
     }
