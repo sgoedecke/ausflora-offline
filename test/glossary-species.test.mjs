@@ -385,6 +385,39 @@ test('formatStateDistribution and formatEstablishmentNote format APC national es
     ]
   );
 
+  // Compact APC status codes emitted by fetch-apc.js ('n', 'i', 'ni', 'u') and ext arrays
+  assert.equal(formatEstablishmentNote({ states: { WA: 'n', NT: 'n' } }), 'Native to Australia.');
+  assert.equal(formatEstablishmentNote({ states: { VIC: 'i' } }), 'Naturalised (introduced) in Australia.');
+  assert.equal(
+    formatEstablishmentNote({ states: { NSW: 'ni' } }),
+    'Native to Australia (also naturalised in some regions).'
+  );
+  assert.equal(formatEstablishmentNote({ states: { SA: 'u' } }), 'Occurrence status in Australia uncertain.');
+  assert.equal(
+    formatEstablishmentNote({ ext: ['LHI', 'NI'] }),
+    'Recorded in Australian external territories.'
+  );
+
+  const compactDist = formatStateDistribution({ states: { WA: 'n', VIC: 'i', NSW: 'ni' }, ext: ['LHI'] });
+  assert.deepEqual(
+    compactDist.map(d => [d.code, d.status, d.label]),
+    [
+      ['WA', 'native', 'Native'],
+      ['NSW', 'native_and_naturalised', 'Native & naturalised'],
+      ['VIC', 'naturalised', 'Naturalised'],
+      ['LHI', 'present', 'Present']
+    ]
+  );
+
+  // Verify against real bundled descriptions.json entry (Melastoma affine)
+  const bundledDescData = JSON.parse(
+    fs.readFileSync(new URL('../web/public/data/descriptions.json', import.meta.url), 'utf8')
+  );
+  const melastoma = bundledDescData.taxa['apc-n7512892'];
+  assert.ok(melastoma?.dist);
+  assert.equal(formatEstablishmentNote(melastoma.dist), 'Native to Australia.');
+  assert.ok(formatStateDistribution(melastoma.dist).every(d => d.status === 'native' && d.label === 'Native'));
+
   // Verify bundled Eucalyptus camaldulensis has national classification and state distribution.
   const speciesIndexData = JSON.parse(fs.readFileSync(new URL('../web/public/data/species-index.json', import.meta.url), 'utf8'));
   const descData = JSON.parse(fs.readFileSync(new URL('../web/public/data/descriptions.json', import.meta.url), 'utf8'));

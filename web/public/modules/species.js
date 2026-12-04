@@ -37,8 +37,22 @@ export const APC_STATUS_LABELS = {
   uncertain: 'Uncertain origin',
   doubtfully_naturalised: 'Doubtfully naturalised',
   presumed_extinct: 'Presumed extinct',
-  formerly_naturalised: 'Formerly naturalised'
+  formerly_naturalised: 'Formerly naturalised',
+  present: 'Present'
 };
+
+const COMPACT_APC_STATUS = {
+  n: 'native',
+  i: 'naturalised',
+  ni: 'native_and_naturalised',
+  u: 'uncertain'
+};
+
+export function normalizeApcStatus(rawStatus) {
+  if (!rawStatus) return '';
+  const key = String(rawStatus).trim();
+  return COMPACT_APC_STATUS[key] || key;
+}
 
 export function taxonUrlFromId(taxonId, taxon = null) {
   if (taxon?.uri) return taxon.uri;
@@ -178,7 +192,7 @@ export function formatStateDistribution(dist) {
   const entries = [];
   if (dist.states && typeof dist.states === 'object') {
     for (const code of STATE_CODES) {
-      const status = dist.states[code];
+      const status = normalizeApcStatus(dist.states[code]);
       if (!status) continue;
       entries.push({
         code,
@@ -189,8 +203,20 @@ export function formatStateDistribution(dist) {
       });
     }
   }
-  if (dist.ext && typeof dist.ext === 'object') {
-    for (const [code, status] of Object.entries(dist.ext)) {
+  if (Array.isArray(dist.ext)) {
+    for (const code of dist.ext) {
+      if (!code) continue;
+      entries.push({
+        code,
+        name: EXTERNAL_TERRITORY_NAMES[code] || code,
+        status: 'present',
+        label: APC_STATUS_LABELS.present,
+        external: true
+      });
+    }
+  } else if (dist.ext && typeof dist.ext === 'object') {
+    for (const [code, rawStatus] of Object.entries(dist.ext)) {
+      const status = normalizeApcStatus(rawStatus);
       if (!status) continue;
       entries.push({
         code,
@@ -206,19 +232,25 @@ export function formatStateDistribution(dist) {
 
 export function formatEstablishmentNote(distOrEst) {
   if (!distOrEst) return '';
-  if (typeof distOrEst === 'object' && distOrEst.states) {
-    const statuses = Object.values(distOrEst.states);
-    if (!statuses.length) return '';
-    const hasNative = statuses.some(s => s === 'native' || s === 'native_and_naturalised');
-    const hasNaturalised = statuses.some(
-      s => s === 'naturalised' || s === 'native_and_naturalised' || s === 'doubtfully_naturalised'
-    );
-    const hasExtinct = statuses.every(s => s === 'presumed_extinct');
-    if (hasExtinct) return 'Presumed extinct in Australia.';
-    if (hasNative && hasNaturalised) return 'Native to Australia (also naturalised in some regions).';
-    if (hasNative) return 'Native to Australia.';
-    if (hasNaturalised) return 'Naturalised (introduced) in Australia.';
-    return 'Occurrence status in Australia uncertain.';
+  if (typeof distOrEst === 'object') {
+    const statuses = distOrEst.states
+      ? Object.values(distOrEst.states).map(normalizeApcStatus).filter(Boolean)
+      : [];
+    if (statuses.length) {
+      const hasNative = statuses.some(s => s === 'native' || s === 'native_and_naturalised');
+      const hasNaturalised = statuses.some(
+        s => s === 'naturalised' || s === 'native_and_naturalised' || s === 'doubtfully_naturalised'
+      );
+      const hasExtinct = statuses.every(s => s === 'presumed_extinct');
+      if (hasExtinct) return 'Presumed extinct in Australia.';
+      if (hasNative && hasNaturalised) return 'Native to Australia (also naturalised in some regions).';
+      if (hasNative) return 'Native to Australia.';
+      if (hasNaturalised) return 'Naturalised (introduced) in Australia.';
+      return 'Occurrence status in Australia uncertain.';
+    }
+    if (Array.isArray(distOrEst.ext) ? distOrEst.ext.length > 0 : Object.keys(distOrEst.ext || {}).length > 0) {
+      return 'Recorded in Australian external territories.';
+    }
   }
   return '';
 }
