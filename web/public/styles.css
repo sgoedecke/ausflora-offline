@@ -2256,6 +2256,213 @@ body.lightbox-open {
   color: var(--muted);
 }
 
+.region-multiselect {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.region-multiselect-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.6rem 0.9rem;
+  border-radius: 0.6rem;
+  border: 1px solid var(--border);
+  background-color: #f8fafc;
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 500;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.region-multiselect-trigger:hover:not(:disabled) {
+  border-color: var(--muted);
+  background-color: var(--card-bg);
+}
+
+.region-multiselect-trigger:focus-visible,
+.region-multiselect-trigger[aria-expanded='true'] {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+  background-color: var(--card-bg);
+}
+
+.region-multiselect-trigger:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.region-multiselect-trigger-text {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.region-multiselect-trigger-text.is-placeholder {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.region-multiselect-chevron {
+  flex-shrink: 0;
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-right: 0.1rem;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: translateY(-20%) rotate(45deg);
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.region-multiselect-trigger[aria-expanded='true'] .region-multiselect-chevron {
+  border-color: var(--accent);
+  transform: translateY(20%) rotate(-135deg);
+}
+
+.region-multiselect-panel {
+  margin-top: 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 0.7rem;
+  background: var(--card-bg);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);
+  overflow: hidden;
+}
+
+.region-multiselect-panel[hidden] {
+  display: none;
+}
+
+.region-multiselect-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 0.6rem;
+  border-bottom: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.025);
+}
+
+.region-multiselect-filter {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0.42rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 0.45rem;
+  background: var(--card-bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1.3;
+}
+
+.region-multiselect-filter:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.16);
+}
+
+.region-multiselect-action {
+  flex-shrink: 0;
+  padding: 0.42rem 0.65rem;
+  border-radius: 0.45rem;
+  border: 1px solid var(--border);
+  background: var(--card-bg);
+  color: var(--fg);
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.region-multiselect-action:hover {
+  border-color: var(--muted);
+}
+
+.region-multiselect-done {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.region-multiselect-done:hover {
+  border-color: var(--accent);
+  opacity: 0.92;
+}
+
+.region-multiselect-list {
+  max-height: min(22rem, 52vh);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 0.3rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.region-multiselect-option {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 2.55rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 0.45rem;
+  cursor: pointer;
+  user-select: none;
+  font-size: 0.94rem;
+  line-height: 1.3;
+  transition: background-color 0.12s ease;
+}
+
+.region-multiselect-option[hidden] {
+  display: none;
+}
+
+.region-multiselect-option:hover {
+  background: rgba(15, 23, 42, 0.05);
+}
+
+.region-multiselect-option.is-selected {
+  background: rgba(37, 99, 235, 0.1);
+}
+
+.region-multiselect-checkbox {
+  flex-shrink: 0;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.region-multiselect-option-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 500;
+}
+
+.region-multiselect-option-code {
+  flex-shrink: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.region-multiselect-empty {
+  margin: 0;
+  padding: 0.9rem 0.85rem;
+  font-size: 0.9rem;
+  text-align: center;
+}
+
 .bioregion-swatch {
   display: inline-block;
   width: 0.65rem;
@@ -2593,6 +2800,47 @@ code {
 
   select:focus {
     box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2);
+  }
+
+  .region-multiselect-trigger {
+    background-color: rgba(30, 41, 59, 0.75);
+  }
+
+  .region-multiselect-trigger:hover:not(:disabled),
+  .region-multiselect-trigger:focus-visible,
+  .region-multiselect-trigger[aria-expanded='true'] {
+    background-color: #1e293b;
+  }
+
+  .region-multiselect-trigger:focus-visible,
+  .region-multiselect-trigger[aria-expanded='true'] {
+    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2);
+  }
+
+  .region-multiselect-panel {
+    background: #0f172a;
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45);
+  }
+
+  .region-multiselect-toolbar {
+    background: rgba(30, 41, 59, 0.6);
+  }
+
+  .region-multiselect-filter,
+  .region-multiselect-action:not(.region-multiselect-done) {
+    background: rgba(15, 23, 42, 0.85);
+  }
+
+  .region-multiselect-done {
+    color: #0f172a;
+  }
+
+  .region-multiselect-option:hover {
+    background: rgba(148, 163, 184, 0.12);
+  }
+
+  .region-multiselect-option.is-selected {
+    background: rgba(56, 189, 248, 0.16);
   }
 
   .photos-storage-box,

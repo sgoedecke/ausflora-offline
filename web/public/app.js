@@ -65,7 +65,15 @@ const locationElements = {
   feedback: document.querySelector('#location-feedback'),
   mapHost: document.querySelector('#location-map-host'),
   radiusSlider: document.querySelector('#location-radius-slider'),
-  regionSelect: document.querySelector('#location-region-select')
+  regionMultiselect: document.querySelector('#location-region-multiselect'),
+  regionTrigger: document.querySelector('#location-region-trigger'),
+  regionTriggerText: document.querySelector('#location-region-trigger-text'),
+  regionPanel: document.querySelector('#location-region-panel'),
+  regionFilter: document.querySelector('#location-region-filter'),
+  regionClearBtn: document.querySelector('#location-region-clear'),
+  regionDoneBtn: document.querySelector('#location-region-done'),
+  regionList: document.querySelector('#location-region-list'),
+  regionEmpty: document.querySelector('#location-region-empty')
 };
 
 const searchElements = {
@@ -467,6 +475,9 @@ function setActiveView(viewName) {
   });
   if (viewName !== 'home' && homeElements.multiDropdown) {
     homeElements.multiDropdown.open = false;
+  }
+  if (viewName !== 'location') {
+    setLocationRegionDropdownOpen(false);
   }
   if (aboutLink) {
     aboutLink.classList.toggle('active', viewName === 'about');
@@ -2457,37 +2468,123 @@ function renderLocationStatus(loc) {
     }
   }
 
-  if (locationElements.regionSelect && !locationElements.regionSelect.disabled) {
-    locationElements.regionSelect.value = loc && codes.length === 1 ? loc.bioregionCode : '';
+  syncLocationRegionMultiselect(loc);
+}
+
+function setLocationRegionDropdownOpen(open, { focusTrigger = false } = {}) {
+  const trigger = locationElements.regionTrigger;
+  const panel = locationElements.regionPanel;
+  if (!trigger || !panel) return;
+  const nextOpen = Boolean(open) && !trigger.disabled;
+  panel.hidden = !nextOpen;
+  trigger.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+  if (nextOpen) {
+    if (locationElements.regionFilter) {
+      locationElements.regionFilter.value = '';
+      filterLocationRegionOptions('');
+    }
+    syncLocationRegionMultiselect(locationTracker.getLocation());
+    panel.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  } else if (focusTrigger) {
+    trigger.focus();
+  }
+}
+
+function filterLocationRegionOptions(query) {
+  const list = locationElements.regionList;
+  if (!list) return;
+  const needle = String(query || '').trim().toLowerCase();
+  let visibleCount = 0;
+  for (const option of list.querySelectorAll('.region-multiselect-option')) {
+    const matches = !needle || (option.dataset.search || '').includes(needle);
+    option.hidden = !matches;
+    if (matches) visibleCount += 1;
+  }
+  if (locationElements.regionEmpty) {
+    locationElements.regionEmpty.hidden = visibleCount > 0;
+  }
+}
+
+function syncLocationRegionMultiselect(loc) {
+  const trigger = locationElements.regionTrigger;
+  const triggerText = locationElements.regionTriggerText;
+  const list = locationElements.regionList;
+  if (!trigger || !triggerText) return;
+
+  const codes = getLocationBioregionCodes(loc);
+  const names = getLocationBioregionNames(loc);
+  const selectedSet = new Set(codes);
+
+  if (trigger.disabled) {
+    triggerText.textContent = 'Loading bioregions…';
+    triggerText.classList.add('is-placeholder');
+  } else if (!codes.length) {
+    triggerText.textContent = 'Choose bioregions…';
+    triggerText.classList.add('is-placeholder');
+  } else if (codes.length === 1) {
+    triggerText.textContent = `${names[0] || codes[0]} (${codes[0]})`;
+    triggerText.classList.remove('is-placeholder');
+  } else {
+    triggerText.textContent = `${names[0] || codes[0]} + ${codes.length - 1} more`;
+    triggerText.classList.remove('is-placeholder');
+  }
+
+  if (locationElements.regionClearBtn) {
+    locationElements.regionClearBtn.hidden = codes.length === 0;
+    locationElements.regionClearBtn.textContent = codes.length > 0 ? `Clear (${codes.length})` : 'Clear';
+  }
+
+  if (list) {
+    for (const option of list.querySelectorAll('.region-multiselect-option')) {
+      const code = option.dataset.code || '';
+      const isSelected = selectedSet.has(code);
+      option.classList.toggle('is-selected', isSelected);
+      const checkbox = option.querySelector('input[type="checkbox"]');
+      if (checkbox) {
+        checkbox.checked = isSelected;
+      }
+    }
   }
 }
 
 function populateLocationRegionSelect(bioregionData) {
-  const select = locationElements.regionSelect;
-  if (!select || !bioregionData?.regions?.length) return;
-  const currentLoc = locationTracker.getLocation();
-  const currentCodes = getLocationBioregionCodes(currentLoc);
-  const selectedVal = currentLoc && currentCodes.length === 1 ? currentLoc.bioregionCode : '';
-  if (select.dataset.populated === 'true') {
-    select.disabled = false;
-    select.value = selectedVal;
+  const trigger = locationElements.regionTrigger;
+  const list = locationElements.regionList;
+  if (!trigger || !list || !bioregionData?.regions?.length) return;
+  if (list.dataset.populated === 'true') {
+    trigger.disabled = false;
+    syncLocationRegionMultiselect(locationTracker.getLocation());
     return;
   }
   const sorted = [...bioregionData.regions].sort((a, b) => a.name.localeCompare(b.name));
-  select.innerHTML = '';
-  const placeholder = document.createElement('option');
-  placeholder.value = '';
-  placeholder.textContent = 'Choose a bioregion…';
-  select.append(placeholder);
+  list.innerHTML = '';
+  const frag = document.createDocumentFragment();
   for (const region of sorted) {
-    const opt = document.createElement('option');
-    opt.value = region.code;
-    opt.textContent = `${region.name} (${region.code})`;
-    select.append(opt);
+    const label = document.createElement('label');
+    label.className = 'region-multiselect-option';
+    label.dataset.code = region.code;
+    label.dataset.search = `${region.name} ${region.code}`.toLowerCase();
+
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.className = 'region-multiselect-checkbox';
+    checkbox.value = region.code;
+
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'region-multiselect-option-name';
+    nameSpan.textContent = region.name;
+
+    const codeSpan = document.createElement('span');
+    codeSpan.className = 'region-multiselect-option-code';
+    codeSpan.textContent = region.code;
+
+    label.append(checkbox, nameSpan, codeSpan);
+    frag.append(label);
   }
-  select.dataset.populated = 'true';
-  select.disabled = false;
-  select.value = selectedVal;
+  list.append(frag);
+  list.dataset.populated = 'true';
+  trigger.disabled = false;
+  syncLocationRegionMultiselect(locationTracker.getLocation());
 }
 
 async function renderLocationRoute(seq) {
@@ -2618,19 +2715,19 @@ function initLocation() {
       return;
     } else if (result.reason === 'denied') {
       setLocationFeedback(
-        'Location permission was denied. You can still tap the map or choose a bioregion below.',
+        'Location permission was denied. You can still tap the map or choose bioregions below.',
         { isError: true }
       );
     } else if (result.reason === 'outside-australia') {
       setLocationFeedback(
-        'Your GPS position appears to be outside Australia. Tap the map or choose a bioregion instead.',
+        'Your GPS position appears to be outside Australia. Tap the map or choose bioregions instead.',
         { isError: true }
       );
     } else if (result.reason === 'timeout') {
       setLocationFeedback('GPS timed out. Try again or tap the map below.', { isError: true });
     } else if (result.reason === 'unavailable') {
       setLocationFeedback(
-        'Could not determine your device location. Tap the map or choose a bioregion below.',
+        'Could not determine your device location. Tap the map or choose bioregions below.',
         { isError: true }
       );
     } else if (result.reason === 'no-map-data') {
@@ -2649,13 +2746,64 @@ function initLocation() {
     setLocationFeedback('Saved location cleared.');
   });
 
-  locationElements.regionSelect?.addEventListener('change', event => {
-    const code = event.target.value;
-    if (!code || !locationBioregionData) return;
+  locationElements.regionTrigger?.addEventListener('click', () => {
+    const isOpen = locationElements.regionPanel && !locationElements.regionPanel.hidden;
+    setLocationRegionDropdownOpen(!isOpen);
+  });
+
+  locationElements.regionDoneBtn?.addEventListener('click', () => {
+    setLocationRegionDropdownOpen(false, { focusTrigger: true });
+  });
+
+  locationElements.regionClearBtn?.addEventListener('click', () => {
     locationGpsBusy = false;
-    const result = locationTracker.setManualRegion(code, locationBioregionData);
+    locationTracker.clearLocation();
+    setLocationFeedback('');
+  });
+
+  locationElements.regionFilter?.addEventListener('input', event => {
+    filterLocationRegionOptions(event.target.value);
+  });
+
+  locationElements.regionList?.addEventListener('change', event => {
+    const checkbox = event.target?.closest?.('input[type="checkbox"]');
+    if (!checkbox || !locationBioregionData) return;
+    const code = checkbox.value;
+    if (!code) return;
+    locationGpsBusy = false;
+    const currentCodes = getLocationBioregionCodes(locationTracker.getLocation());
+    let nextCodes;
+    if (checkbox.checked) {
+      nextCodes = currentCodes.includes(code) ? currentCodes : [...currentCodes, code];
+    } else {
+      nextCodes = currentCodes.filter(c => c !== code);
+    }
+    if (!nextCodes.length) {
+      locationTracker.clearLocation();
+      setLocationFeedback('');
+      return;
+    }
+    const result = locationTracker.setManualRegions(nextCodes, locationBioregionData);
     if (result.ok) {
       setLocationFeedback('');
+    }
+  });
+
+  locationElements.regionMultiselect?.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && locationElements.regionPanel && !locationElements.regionPanel.hidden) {
+      event.preventDefault();
+      setLocationRegionDropdownOpen(false, { focusTrigger: true });
+    }
+  });
+
+  document.addEventListener('click', event => {
+    if (
+      locationElements.regionPanel &&
+      !locationElements.regionPanel.hidden &&
+      locationElements.regionMultiselect &&
+      !locationElements.regionMultiselect.contains(event.target)
+    ) {
+      setLocationRegionDropdownOpen(false);
     }
   });
 }

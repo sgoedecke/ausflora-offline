@@ -645,13 +645,19 @@ function getDefaultStorage() {
 
 export function sanitizeStoredLocation(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const lat = Number(raw.lat);
-  const lon = Number(raw.lon);
   const source = raw.source === 'gps' || raw.source === 'manual' ? raw.source : null;
   const bioregionCode = typeof raw.bioregionCode === 'string' ? raw.bioregionCode.trim() : '';
   const bioregionName = typeof raw.bioregionName === 'string' ? raw.bioregionName.trim() : '';
-  if (!source || !Number.isFinite(lat) || !Number.isFinite(lon) || !bioregionCode) return null;
-  const radiusKm = normalizeRadiusKm(raw.radiusKm);
+  if (!source || !bioregionCode) return null;
+  const hasNullCoords = raw.lat === null && raw.lon === null;
+  const lat = hasNullCoords ? null : Number(raw.lat);
+  const lon = hasNullCoords ? null : Number(raw.lon);
+  if (hasNullCoords) {
+    if (source !== 'manual') return null;
+  } else if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+    return null;
+  }
+  const radiusKm = hasNullCoords ? 0 : normalizeRadiusKm(raw.radiusKm);
   const rawCodes = Array.isArray(raw.bioregionCodes)
     ? raw.bioregionCodes.map(c => String(c || '').trim()).filter(Boolean)
     : [];
@@ -718,7 +724,9 @@ export class LocationTracker {
   }
 
   get coords() {
-    return this.location ? { lat: this.location.lat, lon: this.location.lon } : null;
+    return this.location && Number.isFinite(this.location.lat) && Number.isFinite(this.location.lon)
+      ? { lat: this.location.lat, lon: this.location.lon }
+      : null;
   }
 
   getLocation() {
@@ -872,36 +880,64 @@ export class LocationTracker {
     return { ok: true, location };
   }
 
-  setManualRegion(code, bioregionData) {
+  setManualRegions(codes, bioregionData) {
     const regions = bioregionData?.regions;
     const projection = bioregionData?.projection;
     if (!Array.isArray(regions) || !projection) {
       return { ok: false, reason: 'no-map-data' };
     }
-    const region = regions.find(r => r.code === code);
-    if (!region) {
+    const rawList = Array.isArray(codes) ? codes : codes ? [codes] : [];
+    if (!rawList.length) {
+      this.clearLocation();
+      return { ok: true, location: null };
+    }
+    const regionByCode = new Map(regions.map(r => [r.code, r]));
+    const selectedRegions = [];
+    const seen = new Set();
+    for (const raw of rawList) {
+      const code = String(raw || '').trim();
+      if (!code || seen.has(code)) continue;
+      const region = regionByCode.get(code);
+      if (!region) continue;
+      seen.add(code);
+      selectedRegions.push(region);
+    }
+    if (!selectedRegions.length) {
       return { ok: false, reason: 'unknown-region' };
     }
-    const pt = findRegionInteriorPoint(region);
-    const coords = pt ? unprojectPoint(pt.x, pt.y, projection) : null;
-    if (!coords) {
-      return { ok: false, reason: 'invalid-region' };
+    const primary = selectedRegions[0];
+    let coords = null;
+    for (const region of selectedRegions) {
+      const pt = findRegionInteriorPoint(region);
+      const projected = pt ? unprojectPoint(pt.x, pt.y, projection) : null;
+      if (projected) {
+        coords = projected;
+        break;
+      }
     }
     this.requestSeq += 1;
     this.gpsPending = false;
     const location = this.saveLocation({
       version: 1,
       source: 'manual',
-      lat: coords.lat,
-      lon: coords.lon,
-      bioregionCode: region.code,
-      bioregionName: region.name,
+      lat: coords ? coords.lat : null,
+      lon: coords ? coords.lon : null,
+      bioregionCode: primary.code,
+      bioregionName: primary.name,
       radiusKm: 0,
-      bioregionCodes: [region.code],
-      bioregionNames: [region.name],
+      bioregionCodes: selectedRegions.map(r => r.code),
+      bioregionNames: selectedRegions.map(r => r.name),
       updatedAt: Date.now()
     });
     return { ok: true, location };
+  }
+
+  setManualRegion(code, bioregionData) {
+    const trimmed = String(code || '').trim();
+    if (!trimmed) {
+      return { ok: false, reason: 'unknown-region' };
+    }
+    return this.setManualRegions([trimmed], bioregionData);
   }
 
   getPositionOnce(options) {
@@ -1296,7 +1332,10 @@ export function createBioregionMap(
       return;
     }
 
-    const userPoint = loc ? projectCoords(loc.lat, loc.lon, projection) : null;
+    const userPoint =
+      loc && Number.isFinite(loc.lat) && Number.isFinite(loc.lon)
+        ? projectCoords(loc.lat, loc.lon, projection)
+        : null;
     const userRegion = userPoint ? findRegionAtPoint(userPoint.x, userPoint.y, regions) : null;
 
     proximityLayer.replaceChildren();
@@ -1304,17 +1343,20 @@ export function createBioregionMap(
       shape.removeAttribute('data-proximity');
     }
 
-    if (userPoint && userRegion) {
-      const storedHome = getLocationBioregionCodes(loc).filter(code => regionByCode.has(code));
-      const homeList = storedHome.length ? storedHome : [userRegion.code];
+    const storedHome = getLocationBioregionCodes(loc).filter(code => regionByCode.has(code));
+    const homeList = storedHome.length ? storedHome : userRegion ? [userRegion.code] : [];
+
+    if (homeList.length) {
       const neighbors = findNeighborRegions(homeList, regions);
 
       // Draw bordering bioregion outlines first, then home bioregion outline(s) on top.
       for (const nbr of neighbors) {
         const shape = shapeByCode.get(nbr.code);
         if (shape) shape.setAttribute('data-proximity', 'neighbor');
+        const d = pathDByCode.get(nbr.code);
+        if (!d) continue;
         const outline = createSvgElement('path', {
-          d: pathDByCode.get(nbr.code),
+          d,
           'fill-rule': 'evenodd',
           class: 'bioregion-neighbor-outline',
           'data-code': nbr.code
@@ -1325,8 +1367,10 @@ export function createBioregionMap(
       for (const code of homeList) {
         const shape = shapeByCode.get(code);
         if (shape) shape.setAttribute('data-proximity', 'home');
+        const d = pathDByCode.get(code);
+        if (!d) continue;
         const outline = createSvgElement('path', {
-          d: pathDByCode.get(code),
+          d,
           'fill-rule': 'evenodd',
           class: 'bioregion-home-outline',
           'data-code': code
@@ -1334,22 +1378,28 @@ export function createBioregionMap(
         proximityLayer.append(outline);
       }
 
-      const radiusSvg = kmToSvgRadius(loc?.radiusKm, projection);
-      if (radiusSvg > 0) {
-        userRadius.setAttribute('cx', userPoint.x.toFixed(1));
-        userRadius.setAttribute('cy', userPoint.y.toFixed(1));
-        userRadius.setAttribute('r', radiusSvg.toFixed(1));
-        userRadius.removeAttribute('hidden');
-        userHalo.setAttribute('hidden', 'true');
+      const radiusSvg = userPoint && userRegion ? kmToSvgRadius(loc?.radiusKm, projection) : 0;
+      const showPointMarker = Boolean(userPoint && userRegion && (radiusSvg > 0 || homeList.length === 1));
+      if (showPointMarker) {
+        if (radiusSvg > 0) {
+          userRadius.setAttribute('cx', userPoint.x.toFixed(1));
+          userRadius.setAttribute('cy', userPoint.y.toFixed(1));
+          userRadius.setAttribute('r', radiusSvg.toFixed(1));
+          userRadius.removeAttribute('hidden');
+          userHalo.setAttribute('hidden', 'true');
+        } else {
+          userRadius.setAttribute('hidden', 'true');
+          userHalo.setAttribute('cx', userPoint.x.toFixed(1));
+          userHalo.setAttribute('cy', userPoint.y.toFixed(1));
+          userHalo.removeAttribute('hidden');
+        }
+        userDot.setAttribute('cx', userPoint.x.toFixed(1));
+        userDot.setAttribute('cy', userPoint.y.toFixed(1));
+        userLayer.removeAttribute('hidden');
       } else {
+        userLayer.setAttribute('hidden', 'true');
         userRadius.setAttribute('hidden', 'true');
-        userHalo.setAttribute('cx', userPoint.x.toFixed(1));
-        userHalo.setAttribute('cy', userPoint.y.toFixed(1));
-        userHalo.removeAttribute('hidden');
       }
-      userDot.setAttribute('cx', userPoint.x.toFixed(1));
-      userDot.setAttribute('cy', userPoint.y.toFixed(1));
-      userLayer.removeAttribute('hidden');
       setLocationLink.hidden = true;
 
       // Render nearby / bordering summary strip.
@@ -1474,7 +1524,10 @@ export function createLocationPickerMap(
       return;
     }
 
-    const pt = loc ? projectCoords(loc.lat, loc.lon, projection) : null;
+    const pt =
+      loc && Number.isFinite(loc.lat) && Number.isFinite(loc.lon)
+        ? projectCoords(loc.lat, loc.lon, projection)
+        : null;
     const centerRegion = pt
       ? (loc?.bioregionCode && regions.find(r => r.code === loc.bioregionCode)) ||
         findRegionAtPoint(pt.x, pt.y, regions)
@@ -1483,12 +1536,12 @@ export function createLocationPickerMap(
     const radiusKm = normalizeRadiusKm(loc?.radiusKm);
     const radiusSvg = pt && centerRegion ? kmToSvgRadius(radiusKm, projection) : 0;
 
+    const storedCodes = getLocationBioregionCodes(loc).filter(code => regionPaths.has(code));
     let selectedCodes = [];
-    if (pt && centerRegion) {
-      const storedCodes = getLocationBioregionCodes(loc).filter(code => regionPaths.has(code));
-      if (storedCodes.length) {
-        selectedCodes = storedCodes;
-      } else if (radiusSvg > 0) {
+    if (storedCodes.length) {
+      selectedCodes = storedCodes;
+    } else if (pt && centerRegion) {
+      if (radiusSvg > 0) {
         selectedCodes = findRegionsInCircle(pt.x, pt.y, radiusKm, bioregionData).map(r => r.code);
       } else {
         selectedCodes = [centerRegion.code];
@@ -1512,7 +1565,8 @@ export function createLocationPickerMap(
     }
     selectedPaths = nextSelectedPaths;
 
-    if (pt && centerRegion) {
+    const showPointMarker = Boolean(pt && centerRegion && (radiusSvg > 0 || selectedCodes.length <= 1));
+    if (showPointMarker) {
       if (radiusSvg > 0) {
         userRadius.setAttribute('cx', pt.x.toFixed(1));
         userRadius.setAttribute('cy', pt.y.toFixed(1));

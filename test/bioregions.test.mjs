@@ -22,7 +22,8 @@ import {
   findNeighborRegions,
   LOCATION_STORAGE_KEY,
   LocationTracker,
-  createBioregionMap
+  createBioregionMap,
+  createLocationPickerMap
 } from '../web/public/modules/bioregions.js';
 import {
   bitsetFromCodes,
@@ -366,6 +367,61 @@ test('circle area selection finds intersecting bioregions and persists radius + 
   assert.deepEqual(singleRes.location.bioregionCodes, ['SYB']);
 });
 
+test('LocationTracker.setManualRegions supports multi-select bioregions, offshore regions, persistence, and clearing', () => {
+  const storage = createMemoryStorage();
+  const tracker = new LocationTracker({ storage, navigatorObj: null, windowObj: null });
+
+  const multiRes = tracker.setManualRegions(['SYB', 'AUA', 'SYB', 'UNKNOWN', 'SCP'], bioregionsData);
+  assert.equal(multiRes.ok, true);
+  assert.equal(multiRes.location.source, 'manual');
+  assert.equal(multiRes.location.radiusKm, 0);
+  assert.equal(multiRes.location.bioregionCode, 'SYB');
+  assert.equal(multiRes.location.bioregionName, 'Sydney Basin');
+  assert.deepEqual(multiRes.location.bioregionCodes, ['SYB', 'AUA', 'SCP']);
+  assert.deepEqual(multiRes.location.bioregionNames, [
+    'Sydney Basin',
+    'Australian Alps',
+    'South East Coastal Plain'
+  ]);
+  assert.equal(formatLocationAreaLabel(multiRes.location), 'Sydney Basin + 2 more');
+  assert.equal(formatLocationShortLabel(multiRes.location), 'Sydney Basin +2');
+
+  // Persists multi-region manual selection across reload.
+  const reloaded = new LocationTracker({ storage, navigatorObj: null, windowObj: null });
+  assert.deepEqual(reloaded.getLocation()?.bioregionCodes, ['SYB', 'AUA', 'SCP']);
+  assert.equal(reloaded.getLocation()?.radiusKm, 0);
+
+  // Removing primary region promotes the next remaining region.
+  const narrowedRes = reloaded.setManualRegions(['AUA', 'SCP'], bioregionsData);
+  assert.equal(narrowedRes.ok, true);
+  assert.equal(narrowedRes.location.bioregionCode, 'AUA');
+  assert.deepEqual(narrowedRes.location.bioregionCodes, ['AUA', 'SCP']);
+
+  // Offshore bioregion without mainland polygons (PSI) still saves cleanly with null coords.
+  const offshoreRes = reloaded.setManualRegions(['PSI'], bioregionsData);
+  assert.equal(offshoreRes.ok, true);
+  assert.equal(offshoreRes.location.bioregionCode, 'PSI');
+  assert.equal(offshoreRes.location.lat, null);
+  assert.equal(offshoreRes.location.lon, null);
+  assert.equal(reloaded.coords, null);
+
+  const reloadedOffshore = new LocationTracker({ storage, navigatorObj: null, windowObj: null });
+  assert.deepEqual(reloadedOffshore.getLocation()?.bioregionCodes, ['PSI']);
+
+  // Unknown-only input fails without clobbering existing selection.
+  const invalidRes = reloadedOffshore.setManualRegions(['NOPE'], bioregionsData);
+  assert.equal(invalidRes.ok, false);
+  assert.equal(invalidRes.reason, 'unknown-region');
+  assert.deepEqual(reloadedOffshore.getLocation()?.bioregionCodes, ['PSI']);
+
+  // Empty array clears saved location.
+  const clearedRes = reloadedOffshore.setManualRegions([], bioregionsData);
+  assert.equal(clearedRes.ok, true);
+  assert.equal(clearedRes.location, null);
+  assert.equal(reloadedOffshore.getLocation(), null);
+  assert.equal(storage.getItem(LOCATION_STORAGE_KEY), null);
+});
+
 test('getDensityLevel maps 0 records to level 0 and positive counts to 5 absolute log buckets', () => {
   assert.equal(DENSITY_BUCKETS.length, 5);
   assert.equal(getDensityLevel(0), 0);
@@ -547,6 +603,114 @@ test('createBioregionMap renders zero-record regions as absent/density-0 and omi
     assert.match(noAlaShapes.get('SYB').children[0].textContent, /Not recorded$/);
     assert.equal(noAlaCard.findAll(n => n.className === 'bioregion-scale').length, 0);
     assert.equal(noAlaCard.findAll(n => n.className.includes('bioregion-swatch--present')).length, 1);
+  } finally {
+    globalThis.document = prevDocument;
+  }
+});
+
+test('createLocationPickerMap highlights all manually selected bioregions and hides lone pin dot for multi-select', async () => {
+  class FakeClassList {
+    constructor(node) {
+      this.node = node;
+      this.set = new Set();
+    }
+    syncFromString(str) {
+      this.set = new Set(String(str || '').split(/\s+/).filter(Boolean));
+    }
+    _write() {
+      this.node.className = Array.from(this.set).join(' ');
+    }
+    add(...tokens) {
+      for (const t of tokens) this.set.add(t);
+      this._write();
+    }
+    remove(...tokens) {
+      for (const t of tokens) this.set.delete(t);
+      this._write();
+    }
+    contains(token) {
+      return this.set.has(token);
+    }
+  }
+
+  class FakeNode {
+    constructor(tag) {
+      this.tagName = tag;
+      this.attributes = new Map();
+      this.children = [];
+      this.dataset = {};
+      this.className = '';
+      this.classList = new FakeClassList(this);
+      this.hidden = false;
+      this.textContent = '';
+      this.isConnected = true;
+    }
+    setAttribute(k, v) {
+      this.attributes.set(k, String(v));
+      if (k === 'class') {
+        this.className = String(v);
+        this.classList.syncFromString(v);
+      }
+    }
+    getAttribute(k) {
+      return this.attributes.has(k) ? this.attributes.get(k) : null;
+    }
+    hasAttribute(k) {
+      return this.attributes.has(k);
+    }
+    removeAttribute(k) {
+      this.attributes.delete(k);
+    }
+    append(...nodes) {
+      for (const node of nodes) {
+        const idx = this.children.indexOf(node);
+        if (idx >= 0) this.children.splice(idx, 1);
+        this.children.push(node);
+      }
+    }
+    replaceChildren(...nodes) {
+      this.children = [...nodes];
+    }
+    addEventListener() {}
+    findAll(pred, out = []) {
+      if (pred(this)) out.push(this);
+      for (const child of this.children) {
+        if (child instanceof FakeNode) child.findAll(pred, out);
+      }
+      return out;
+    }
+  }
+
+  const prevDocument = globalThis.document;
+  globalThis.document = {
+    createElement: tag => new FakeNode(tag),
+    createElementNS: (_ns, tag) => new FakeNode(tag),
+    createTextNode: text => ({ textContent: String(text) })
+  };
+
+  try {
+    const tracker = new LocationTracker({ storage: createMemoryStorage(), navigatorObj: null, windowObj: null });
+    const card = createLocationPickerMap(bioregionsData, { tracker });
+    assert.ok(card);
+    await Promise.resolve();
+
+    // Single manual selection highlights that bioregion and shows the pin dot.
+    tracker.setManualRegions(['SYB'], bioregionsData);
+    let selected = card.findAll(n => n.classList.contains('is-selected')).map(n => n.getAttribute('data-code'));
+    let userLayer = card.findAll(n => n.classList.contains('bioregion-user-layer'))[0];
+    assert.deepEqual(selected, ['SYB']);
+    assert.equal(userLayer.hasAttribute('hidden'), false);
+
+    // Multi-select highlights all selected bioregions and hides the single pin dot.
+    tracker.setManualRegions(['SYB', 'SCP', 'AUA'], bioregionsData);
+    selected = card.findAll(n => n.classList.contains('is-selected')).map(n => n.getAttribute('data-code')).sort();
+    assert.deepEqual(selected, ['AUA', 'SCP', 'SYB']);
+    assert.equal(userLayer.hasAttribute('hidden'), true);
+
+    // Clearing unhighlights all bioregions.
+    tracker.clearLocation();
+    selected = card.findAll(n => n.classList.contains('is-selected'));
+    assert.equal(selected.length, 0);
   } finally {
     globalThis.document = prevDocument;
   }

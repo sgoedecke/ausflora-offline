@@ -215,14 +215,47 @@
               />
             </div>
             <p id="location-covered-regions" class="location-covered-regions muted" hidden></p>
-            <label class="control-field select-field location-region-field">
-              <span class="field-label">Or choose an IBRA7 bioregion</span>
-              <span class="select-wrap">
-                <select id="location-region-select" disabled>
-                  <option value="">Loading bioregions…</option>
-                </select>
-              </span>
-            </label>
+            <div class="control-field location-region-field">
+              <span id="location-region-label" class="field-label">Or choose IBRA7 bioregions</span>
+              <div id="location-region-multiselect" class="region-multiselect">
+                <button
+                  id="location-region-trigger"
+                  type="button"
+                  class="region-multiselect-trigger"
+                  aria-haspopup="dialog"
+                  aria-expanded="false"
+                  aria-controls="location-region-panel"
+                  aria-labelledby="location-region-label location-region-trigger-text"
+                  disabled
+                >
+                  <span id="location-region-trigger-text" class="region-multiselect-trigger-text is-placeholder">Loading bioregions…</span>
+                  <span class="region-multiselect-chevron" aria-hidden="true"></span>
+                </button>
+                <div
+                  id="location-region-panel"
+                  class="region-multiselect-panel"
+                  role="region"
+                  aria-labelledby="location-region-label"
+                  hidden
+                >
+                  <div class="region-multiselect-toolbar">
+                    <input
+                      id="location-region-filter"
+                      type="search"
+                      class="region-multiselect-filter"
+                      placeholder="Filter bioregions…"
+                      autocomplete="off"
+                      spellcheck="false"
+                      aria-label="Filter bioregions"
+                    />
+                    <button id="location-region-clear" type="button" class="region-multiselect-action" hidden>Clear</button>
+                    <button id="location-region-done" type="button" class="region-multiselect-action region-multiselect-done">Done</button>
+                  </div>
+                  <div id="location-region-list" class="region-multiselect-list" role="group" aria-label="IBRA7 bioregions"></div>
+                  <p id="location-region-empty" class="region-multiselect-empty muted" hidden>No matching bioregions.</p>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </section>
